@@ -1,0 +1,65 @@
+name: LIQUID GLASS
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find project
+        id: proj
+        run: |
+          set -eu
+          echo "Files in repo root:"
+          ls -la
+          SRC=""
+          if [ -f LiquidGlass.zip ]; then
+            echo "Using LiquidGlass.zip"
+            mkdir -p build_src
+            unzip -o -q LiquidGlass.zip -d build_src
+            SRC="build_src"
+          else
+            echo "LiquidGlass.zip not found, looking at any other zip"
+            for z in *.zip; do
+              [ -f "$z" ] || continue
+              echo "Unzipping $z"
+              unzip -o -q "$z" -d "unzipped_${z%.zip}"
+            done
+            SRC="."
+          fi
+          SETTINGS=$(grep -rl --exclude-dir=.git --include=settings.gradle.kts 'rootProject.name = "LiquidGlass"' "$SRC" 2>/dev/null | head -n 1 || true)
+          if [ -z "$SETTINGS" ]; then
+            echo "ERROR: the Liquid Glass project was not found. Upload LiquidGlass.zip to the main folder of this repo."
+            exit 1
+          fi
+          DIR=$(dirname "$SETTINGS")
+          echo "Project folder: $DIR"
+          grep -h "versionName" "$DIR/app/build.gradle.kts" || true
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: LIQUID GLASS
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: gradle assembleRelease --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GlassLauncher-apk
+          path: ${{ steps.proj.outputs.dir }}/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
