@@ -1,65 +1,76 @@
-name: LIQUID GLASS
-on:
-  workflow_dispatch:
-  push:
-    branches: [ main ]
+name: Build GlassLauncher APK
 
-permissions:
-  contents: read
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: GlassLauncher
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Find project
-        id: proj
-        run: |
-          set -eu
-          echo "Files in repo root:"
-          ls -la
-          SRC=""
-          if [ -f LiquidGlass.zip ]; then
-            echo "Using LiquidGlass.zip"
-            mkdir -p build_src
-            unzip -o -q LiquidGlass.zip -d build_src
-            SRC="build_src"
-          else
-            echo "LiquidGlass.zip not found, looking at any other zip"
-            for z in *.zip; do
-              [ -f "$z" ] || continue
-              echo "Unzipping $z"
-              unzip -o -q "$z" -d "unzipped_${z%.zip}"
-            done
-            SRC="."
-          fi
-          SETTINGS=$(grep -rl --exclude-dir=.git --include=settings.gradle.kts 'rootProject.name = "LiquidGlass"' "$SRC" 2>/dev/null | head -n 1 || true)
-          if [ -z "$SETTINGS" ]; then
-            echo "ERROR: the Liquid Glass project was not found. Upload LiquidGlass.zip to the main folder of this repo."
-            exit 1
-          fi
-          DIR=$(dirname "$SETTINGS")
-          echo "Project folder: $DIR"
-          grep -h "versionName" "$DIR/app/build.gradle.kts" || true
-          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/setup-java@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: "17"
+          cache: gradle
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Grant execute permission for gradlew
+        run: |
+          if [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+          fi
+
+      - name: Build Debug APK
+        run: |
+          if [ -f "./gradlew" ]; then
+            ./gradlew assembleDebug
+          else
+            gradle assembleDebug
+          fi
+
+      - name: Build Signed Release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_PASSWORD" ]; then
+            CMD="assembleRelease -Pandroid.injected.signing.store.file=$(pwd)/app/liquidglass.keystore -Pandroid.injected.signing.store.password=$KEYSTORE_PASSWORD -Pandroid.injected.signing.key.alias=$KEY_ALIAS -Pandroid.injected.signing.key.password=$KEY_PASSWORD"
+            if [ -f "./gradlew" ]; then
+              ./gradlew $CMD
+            else
+              gradle $CMD
+            fi
+          else
+            echo "Skipping signed release build: KEYSTORE_PASSWORD secret not set."
+          fi
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
         with:
-          gradle-version: 8.7
-
-      - name: LIQUID GLASS
-        working-directory: ${{ steps.proj.outputs.dir }}
-        run: gradle assembleRelease --no-daemon
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: GlassLauncher-apk
-          path: ${{ steps.proj.outputs.dir }}/app/build/outputs/apk/release/*.apk
+          name: GlassLauncher-debug-apk
+          path: GlassLauncher/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          retention-days: 30
+
+      - name: Upload Release APK
+        if: env.KEYSTORE_PASSWORD != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: GlassLauncher-release-apk
+          path: GlassLauncher/app/build/outputs/apk/release/*.apk
+          if-no-files-found: ignore
