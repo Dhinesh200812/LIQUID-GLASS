@@ -2,10 +2,13 @@ name: Build GlassLauncher APK
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [main, master]
   pull_request:
-    branches: [ "main", "master" ]
+    branches: [main, master]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -24,47 +27,26 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Build Debug APK
-        run: |
-          if [ -f "./gradlew" ]; then
-            chmod +x ./gradlew
-            ./gradlew assembleDebug
-          else
-            gradle assembleDebug
-          fi
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
 
-      - name: Build Signed Release APK
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      - name: Build Debug and Release APKs
+        working-directory: GlassLauncher
         run: |
-          if [ -n "$KEYSTORE_PASSWORD" ]; then
-            KS_PATH="$(pwd)/app/liquidglass.keystore"
-            CMD="assembleRelease -Pandroid.injected.signing.store.file=$KS_PATH -Pandroid.injected.signing.store.password=$KEYSTORE_PASSWORD -Pandroid.injected.signing.key.alias=$KEY_ALIAS -Pandroid.injected.signing.key.password=$KEY_PASSWORD"
-            if [ -f "./gradlew" ]; then
-              ./gradlew $CMD
-            else
-              gradle $CMD
-            fi
-          else
-            echo "Skipping signed release build: KEYSTORE_PASSWORD secret not set."
-          fi
+          gradle --no-daemon clean assembleDebug assembleRelease
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: GlassLauncher-debug-apk
-          path: |
-            app/build/outputs/apk/debug/*.apk
-            GlassLauncher/app/build/outputs/apk/debug/*.apk
+          path: GlassLauncher/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-      - name: Upload Release APK
+      - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
           name: GlassLauncher-release-apk
-          path: |
-            app/build/outputs/apk/release/*.apk
-            GlassLauncher/app/build/outputs/apk/release/*.apk
-          if-no-files-found: ignore
+          path: GlassLauncher/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
