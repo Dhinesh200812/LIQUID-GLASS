@@ -7,10 +7,6 @@ on:
     branches: [ "main", "master" ]
   workflow_dispatch:
 
-defaults:
-  run:
-    working-directory: GlassLauncher
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -24,34 +20,30 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: gradle
-          cache-dependency-path: GlassLauncher/**/*.gradle*
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Grant execute permission for gradlew
+      - name: Build Debug APK
+        working-directory: GlassLauncher
         run: |
           if [ -f "./gradlew" ]; then
             chmod +x ./gradlew
-          fi
-
-      - name: Build Debug APK
-        run: |
-          if [ -f "./gradlew" ]; then
             ./gradlew assembleDebug
           else
             gradle assembleDebug
           fi
 
       - name: Build Signed Release APK
+        working-directory: GlassLauncher
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_PASSWORD" ]; then
-            CMD="assembleRelease -Pandroid.injected.signing.store.file=$(pwd)/app/liquidglass.keystore -Pandroid.injected.signing.store.password=$KEYSTORE_PASSWORD -Pandroid.injected.signing.key.alias=$KEY_ALIAS -Pandroid.injected.signing.key.password=$KEY_PASSWORD"
+            KS_PATH="$(pwd)/app/liquidglass.keystore"
+            CMD="assembleRelease -Pandroid.injected.signing.store.file=$KS_PATH -Pandroid.injected.signing.store.password=$KEYSTORE_PASSWORD -Pandroid.injected.signing.key.alias=$KEY_ALIAS -Pandroid.injected.signing.key.password=$KEY_PASSWORD"
             if [ -f "./gradlew" ]; then
               ./gradlew $CMD
             else
@@ -69,7 +61,6 @@ jobs:
           if-no-files-found: error
 
       - name: Upload Release APK
-        if: env.KEYSTORE_PASSWORD != ''
         uses: actions/upload-artifact@v4
         with:
           name: GlassLauncher-release-apk
