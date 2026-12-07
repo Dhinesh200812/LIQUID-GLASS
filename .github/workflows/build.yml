@@ -32,21 +32,39 @@ jobs:
         with:
           gradle-version: "8.7"
 
-      - name: Build Debug and Release APKs
-        working-directory: GlassLauncher
+      - name: Find Android project
         run: |
+          PROJECT_FILE=$(find . -type f \
+            \( -name settings.gradle -o -name settings.gradle.kts \) \
+            -not -path '*/.gradle/*' \
+            -print -quit)
+
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "ERROR: Gradle project not found!"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$PROJECT_FILE")
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          echo "Found project: $PROJECT_DIR"
+
+      - name: Build Debug and Release APKs
+        run: |
+          cd "$PROJECT_DIR"
           gradle --no-daemon clean assembleDebug assembleRelease
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: GlassLauncher-debug-apk
-          path: GlassLauncher/app/build/outputs/apk/debug/*.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-      - name: Upload Signed Release APK
+      - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
           name: GlassLauncher-release-apk
-          path: GlassLauncher/app/build/outputs/apk/release/*.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
