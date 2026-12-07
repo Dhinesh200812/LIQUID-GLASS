@@ -25,7 +25,6 @@ jobs:
         uses: android-actions/setup-android@v4
 
       - name: Build Debug APK
-        working-directory: GlassLauncher
         run: |
           if [ -f "./gradlew" ]; then
             chmod +x ./gradlew
@@ -35,7 +34,6 @@ jobs:
           fi
 
       - name: Build Signed Release APK
-        working-directory: GlassLauncher
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -57,12 +55,16 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: GlassLauncher-debug-apk
-          path: GlassLauncher/app/build/outputs/apk/debug/*.apk
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            GlassLauncher/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
           name: GlassLauncher-release-apk
-          path: GlassLauncher/app/build/outputs/apk/release/*.apk
+          path: |
+            app/build/outputs/apk/release/*.apk
+            GlassLauncher/app/build/outputs/apk/release/*.apk
           if-no-files-found: ignore
