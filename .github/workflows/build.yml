@@ -16,6 +16,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-java@v5
         with:
@@ -30,26 +32,20 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Extract Android project
+      - name: Extract source ZIP
         shell: bash
         run: |
-          if [[ ! -f LiquidGlass.zip ]]; then
-            echo "::error::Put LiquidGlass.zip at the repository root."
-            exit 1
-          fi
-          unzip -q LiquidGlass.zip -d "$RUNNER_TEMP/glass-source"
-          if [[ ! -f "$RUNNER_TEMP/glass-source/GlassLauncher/settings.gradle.kts" ]]; then
-            echo "::error::The ZIP must contain GlassLauncher/settings.gradle.kts."
-            exit 1
-          fi
+          unzip -tq LiquidGlass.zip
+          unzip -oq LiquidGlass.zip -d "$RUNNER_TEMP/glass-source"
+          test -f "$RUNNER_TEMP/glass-source/GlassLauncher/settings.gradle.kts"
 
-      - name: Build debug APK
+      - name: Build one debug APK
         working-directory: ${{ runner.temp }}/glass-source/GlassLauncher
         run: gradle --no-daemon :app:assembleDebug
 
-      - name: Upload APK
+      - name: Upload the APK
         uses: actions/upload-artifact@v4
         with:
-          name: GlassLauncher-apk
+          name: GlassLauncher-3.3-apk
           path: ${{ runner.temp }}/glass-source/GlassLauncher/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
